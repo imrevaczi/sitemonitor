@@ -69,15 +69,19 @@ await runMain('Értesítés', async () => {
     return;
   }
 
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
+  const user = process.env.GMAIL_USER?.trim();
+  // A Google az alkalmazásjelszót „xxxx xxxx xxxx xxxx” alakban mutatja: a szóközök nem részei
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '');
   if (!user || !pass) {
     // Actionsben ez hiba (különben csendben elmaradnának a riasztások), helyben csak kihagyjuk.
     if (process.env.GITHUB_ACTIONS) throw new PublicError('Hiányzik a GMAIL_USER vagy a GMAIL_APP_PASSWORD.');
     console.log('Gmail nincs beállítva – értesítés kihagyva (lokális futás).');
     return;
   }
-  const transporter = nodemailer.createTransport({ service: 'Gmail', auth: { user, pass } });
+  // Az SMTP-bejelentkezés a valódi fiókcímmel megy („nev+cimke@gmail.com” → „nev@gmail.com”),
+  // feladóként viszont maradhat a „+” toldalékos cím.
+  const login = user.replace(/\+[^@]*@/, '@');
+  const transporter = nodemailer.createTransport({ service: 'Gmail', auth: { user: login, pass } });
 
   let sent = 0;
   for (const [userId, items] of byUser) {
