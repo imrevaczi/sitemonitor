@@ -1,0 +1,200 @@
+/* Domainfigyelő – egyszerű, világos/sötét témát követő elrendezés */
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #1c2330;
+  --muted: #667085;
+  --line: #e3e6eb;
+  --ok: #22a06b;
+  --warn: #d99a06;
+  --down: #d93b3b;
+  --none: #c9ced6;
+  --radius: 12px;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b;
+    --card: #1b2029;
+    --text: #e6e9ef;
+    --muted: #98a2b3;
+    --line: #2a313d;
+    --none: #3a4250;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 28px clamp(16px, 4vw, 40px) 12px;
+}
+h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+.meta { margin: 4px 0 0; color: var(--muted); }
+
+.summary { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line);
+  font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.down { background: var(--down); }
+
+main { padding: 0 clamp(16px, 4vw, 40px) 32px; }
+
+.filters { display: flex; gap: 6px; margin: 8px 0 18px; flex-wrap: wrap; }
+.filters button {
+  font: inherit; cursor: pointer;
+  padding: 5px 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+}
+.filters button.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+.error {
+  padding: 12px 16px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--down) 40%, transparent);
+}
+
+.grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  border-top: 4px solid var(--none);
+}
+.card.ok { border-top-color: var(--ok); }
+.card.warn { border-top-color: var(--warn); }
+.card.down { border-top-color: var(--down); }
+
+.shot {
+  all: unset; cursor: zoom-in; display: block; position: relative;
+  aspect-ratio: 16 / 10; background: var(--line); overflow: hidden;
+}
+.shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.shot .noshot {
+  position: absolute; inset: 0; display: none;
+  align-items: center; justify-content: center; color: var(--muted);
+}
+.shot.empty { cursor: default; }
+.shot.empty img { display: none; }
+.shot.empty .noshot { display: flex; }
+.card.down .shot img { filter: grayscale(1) opacity(0.6); }
+.shot:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; }
+
+.body { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.domain { font-weight: 700; font-size: 17px; color: inherit; text-decoration: none; }
+.domain:hover { text-decoration: underline; }
+
+.badge {
+  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+}
+.badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.badge.down { color: var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
+
+.problems { margin: 0; padding-left: 18px; font-size: 13px; }
+.problems:empty { display: none; }
+
+.facts { margin: 0; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px 12px; }
+.facts div { min-width: 0; }
+.facts dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.facts dd.warn { color: var(--warn); }
+.facts dd.down { color: var(--down); }
+
+.timeline { display: flex; gap: 1px; height: 22px; align-items: stretch; }
+.timeline span { flex: 1; min-width: 1px; border-radius: 1px; background: var(--none); }
+.timeline span.s0 { background: var(--ok); }
+.timeline span.s1 { background: var(--warn); }
+.timeline span.s2 { background: var(--down); }
+
+.foot { margin: auto 0 0; font-size: 12px; color: var(--muted); }
+
+/* Ellenőrzésre váró domain */
+.card.pending { border-top-color: var(--none); }
+.badge.pending { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.dot.pending { background: var(--none); }
+
+/* Fejléc jobb oldala: összesítés + fülek */
+.top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.tabs { display: flex; gap: 6px; align-items: center; }
+.tabs button {
+  font: inherit; cursor: pointer;
+  padding: 5px 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+}
+.tabs button.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+.tabs button.link { border-color: transparent; text-decoration: underline; }
+
+/* Belépés */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-box {
+  width: min(360px, 100%);
+  display: flex; flex-direction: column; gap: 14px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 28px 24px;
+}
+.login-box h1 { font-size: 22px; margin-bottom: 4px; }
+.login-box label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.login-box input, .editor textarea {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+}
+.login-box button, .editor-actions button {
+  font: inherit; font-weight: 600; cursor: pointer;
+  padding: 9px 16px; border-radius: 8px; border: none;
+  background: var(--text); color: var(--bg);
+}
+.login-box button:disabled, .editor-actions button:disabled { opacity: 0.5; cursor: wait; }
+
+.form-msg { font-size: 14px; margin: 0; }
+.error-text { color: var(--down); }
+.ok-text { color: var(--ok); }
+.empty-note { color: var(--muted); }
+
+/* Domainlista szerkesztő */
+.editor { max-width: 640px; display: flex; flex-direction: column; gap: 12px; }
+.editor h2 { margin: 8px 0 0; font-size: 20px; }
+.editor .hint { margin: 0; color: var(--muted); font-size: 14px; }
+.editor textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+.editor-actions { display: flex; align-items: center; gap: 12px; }
+
+footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16px 28px; }
+
+dialog {
+  border: none; padding: 0; border-radius: var(--radius);
+  max-width: min(1300px, 94vw); background: var(--card); color: var(--text);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.7); }
+dialog img { display: block; max-width: 100%; max-height: 82vh; }
+dialog p { margin: 0; padding: 10px 14px; font-size: 14px; color: var(--muted); }
+dialog .close {
+  position: absolute; top: 8px; right: 8px;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: none; cursor: pointer; font-size: 22px; line-height: 1;
+  background: rgb(0 0 0 / 0.6); color: #fff;
+}

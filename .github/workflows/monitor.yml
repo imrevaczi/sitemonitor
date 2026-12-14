@@ -1,0 +1,112 @@
+name: Domainfigyelő
+
+# A repó és a naplók nyilvánosak: a szkriptek csak darabszámot írnak ki, domainnevet nem.
+# Az adatok (domainlista, eredmények, képek) a Supabase-ben vannak, belépés mögött.
+
+on:
+  schedule:
+    # Óránként, a 17. percben (az egész órás futásokat a GitHub gyakran késlelteti)
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_shots:
+        description: 'Minden képernyőkép újrakészítése'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Ellenőrzés, képernyőképek, értesítés – óránként és kézi indításra
+  monitor:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # keepalive commit
+    concurrency:
+      group: monitor
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      FORCE_SHOTS: ${{ inputs.force_shots && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+
+      - name: Állapotellenőrzés
+        id: check
+        run: node scripts/check.mjs
+
+      - name: Chromium telepítése
+        if: steps.check.outputs.need_shots == 'true'
+        run: npx playwright install --with-deps chromium > /dev/null
+
+      - name: Képernyőképek
+        if: steps.check.outputs.need_shots == 'true'
+        run: node scripts/shots.mjs
+
+      # Nincs continue-on-error: ha a levélküldés vagy a Supabase hibázik, a futás piros lesz,
+      # és erről a GitHub e-mailt küld.
+      - name: Értesítés (Gmail)
+        # A schedule esemény adataiban nincs repository objektum, ezért GITHUB_REPOSITORY-ból
+        run: SITE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" node scripts/notify.mjs
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+
+      # Nyilvános repóban 60 nap aktivitás nélkül a GitHub leállítja az időzített futásokat.
+      # Ha az utolsó commit 30 napnál régebbi, egy apró commit életben tartja.
+      - name: Keepalive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $((now - last)) -gt $((30 * 86400)) ]; then
+            mkdir -p data
+            date -u +%Y-%m-%dT%H:%M:%SZ > data/heartbeat.txt
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add data/heartbeat.txt
+            git commit -m 'Keepalive: időzített futás életben tartása'
+            git push
+          else
+            echo "Utolsó commit $(( (now - last) / 86400 )) napja – nincs teendő."
+          fi
+
+  # A felület (csak statikus HTML/JS/CSS, adat nélkül) kitétele a Pagesre
+  pages:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - name: Pages deploy
+        id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,10 @@
+node_modules/
+# Helyi titkok (Supabase secret key, Gmail-alkalmazásjelszó)
+.env
+# Régi helyi domainlista; a lista most a Supabase-ben van
+domains.txt
+# Tervezési jegyzet, nem része a repónak
+docs/plan.md
+# Az 1. verzió helyi kimenete (domainadatokkal) – nem kerülhet fel
+public/status.json
+public/shots/

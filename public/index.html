@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domainfigyelő</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%2322a06b'/></svg>">
+  <link rel="stylesheet" href="style.css?v=2.0.0">
+</head>
+<body>
+  <!-- Belépés -->
+  <section id="login-view" class="login" hidden>
+    <form id="login-form" class="login-box">
+      <h1>Domainfigyelő</h1>
+      <label>E-mail-cím
+        <input type="email" name="email" autocomplete="username" required>
+      </label>
+      <label>Jelszó
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Belépés</button>
+      <p class="form-msg error-text" id="login-error" hidden></p>
+    </form>
+  </section>
+
+  <!-- Bejelentkezett nézet -->
+  <div id="app-view" hidden>
+    <header class="top">
+      <div>
+        <h1>Domainfigyelő</h1>
+        <p class="meta" id="meta">Betöltés…</p>
+      </div>
+      <div class="top-right">
+        <div class="summary" id="summary" aria-live="polite"></div>
+        <nav class="tabs" aria-label="Nézetek">
+          <button type="button" data-view="status" class="active">Állapot</button>
+          <button type="button" data-view="domains">Domainek</button>
+          <button type="button" id="logout" class="link">Kijelentkezés</button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <p class="error" id="error" hidden></p>
+
+      <!-- Állapot -->
+      <section id="status-view">
+        <div class="filters" role="group" aria-label="Szűrés állapot szerint">
+          <button type="button" data-filter="all" class="active">Mind</button>
+          <button type="button" data-filter="down">Hiba</button>
+          <button type="button" data-filter="warn">Figyelmeztetés</button>
+          <button type="button" data-filter="ok">Rendben</button>
+        </div>
+        <p class="empty-note" id="empty-note" hidden>
+          Még nincs figyelt domain. Vedd fel őket a <strong>Domainek</strong> fülön.
+        </p>
+        <section class="grid" id="grid"></section>
+      </section>
+
+      <!-- Domainlista szerkesztése -->
+      <section id="domains-view" class="editor" hidden>
+        <h2>Figyelt domainek</h2>
+        <p class="hint">
+          Soronként egy domain (pl. <code>pelda.hu</code>). A <code>https://</code> előtag és az
+          útvonal elhagyható; az üres és a <code>#</code> kezdetű sorokat nem menti el. Az új
+          domainek a következő óránkénti futáskor kerülnek ellenőrzésre.
+        </p>
+        <textarea id="domains-input" rows="16" spellcheck="false" autocomplete="off"></textarea>
+        <div class="editor-actions">
+          <button type="button" id="domains-save">Mentés</button>
+          <span class="form-msg" id="domains-msg" aria-live="polite"></span>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Óránkénti ellenőrzés, napi képernyőkép · GitHub Actions + Supabase
+    </footer>
+  </div>
+
+  <dialog id="viewer">
+    <form method="dialog"><button class="close" aria-label="Bezárás">×</button></form>
+    <img id="viewer-img" alt="">
+    <p id="viewer-caption"></p>
+  </dialog>
+
+  <template id="card-tpl">
+    <article class="card">
+      <button type="button" class="shot" aria-label="Képernyőkép nagyítása">
+        <img loading="lazy" alt="">
+        <span class="noshot">Nincs képernyőkép</span>
+      </button>
+      <div class="body">
+        <div class="head">
+          <a class="domain" target="_blank" rel="noopener noreferrer"></a>
+          <span class="badge"></span>
+        </div>
+        <ul class="problems"></ul>
+        <dl class="facts">
+          <div><dt>HTTP</dt><dd class="f-code"></dd></div>
+          <div><dt>Válaszidő</dt><dd class="f-ms"></dd></div>
+          <div><dt title="TLS-tanúsítvány lejáratáig hátralévő idő">TLS</dt><dd class="f-cert"></dd></div>
+          <div><dt title="Rendelkezésre állás az elmúlt 7 napban">Uptime</dt><dd class="f-uptime"></dd></div>
+        </dl>
+        <div class="timeline" aria-label="Az elmúlt 7 nap mérései"></div>
+        <p class="foot"></p>
+      </div>
+    </article>
+  </template>
+
+  <script type="module" src="app.js?v=2.0.0"></script>
+</body>
+</html>
