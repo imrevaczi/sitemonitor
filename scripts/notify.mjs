@@ -104,7 +104,13 @@ await runMain('Értesítés', async () => {
         text,
       });
     } catch (e) {
-      throw new PublicError(`SMTP-hiba: ${e.code || 'ismeretlen'}`);
+      // A Gmail válaszkódja nem tartalmaz érzékeny adatot, és megmondja a hiba okát
+      const hints = {
+        534: 'alkalmazásjelszó kell – a fiókon kapcsold be a kétlépcsős azonosítást, és ne a Gmail-jelszót add meg',
+        535: 'a Gmail nem fogadta el a felhasználónevet vagy az alkalmazásjelszót',
+      };
+      const rc = e.responseCode;
+      throw new PublicError(`SMTP-hiba: ${e.code || 'ismeretlen'}${rc ? ` (${rc}${hints[rc] ? ` – ${hints[rc]}` : ''})` : ''}`);
     }
     sent++;
 
