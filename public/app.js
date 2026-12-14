@@ -2,7 +2,7 @@
 // domainek állapota és a lista szerkesztése. Minden adatot az RLS véd: a böngésző csak a
 // bejelentkezett felhasználó sorait kapja meg.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.0';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.2';
 
 const REFRESH_MS = 5 * 60 * 1000;
 const SIGNED_URL_TTL_S = 3600;

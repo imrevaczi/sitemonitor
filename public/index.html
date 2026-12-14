@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%2322a06b'/></svg>">
-  <link rel="stylesheet" href="style.css?v=2.0.0">
+  <link rel="stylesheet" href="style.css?v=2.0.2">
 </head>
 <body>
   <!-- Belépés -->
@@ -28,17 +28,19 @@
   <!-- Bejelentkezett nézet -->
   <div id="app-view" hidden>
     <header class="top">
-      <div>
+      <!-- 1. sor: cím + menü -->
+      <div class="top-row">
         <h1>Domainfigyelő</h1>
-        <p class="meta" id="meta">Betöltés…</p>
-      </div>
-      <div class="top-right">
-        <div class="summary" id="summary" aria-live="polite"></div>
         <nav class="tabs" aria-label="Nézetek">
           <button type="button" data-view="status" class="active">Állapot</button>
           <button type="button" data-view="domains">Domainek</button>
           <button type="button" id="logout" class="link">Kijelentkezés</button>
         </nav>
+      </div>
+      <!-- 2. sor: felhasználó, utolsó ellenőrzés + összesítő ikonok -->
+      <div class="top-row">
+        <p class="meta" id="meta">Betöltés…</p>
+        <div class="summary" id="summary" aria-live="polite"></div>
       </div>
     </header>
 
@@ -110,6 +112,6 @@
     </article>
   </template>
 
-  <script type="module" src="app.js?v=2.0.0"></script>
+  <script type="module" src="app.js?v=2.0.2"></script>
 </body>
 </html>

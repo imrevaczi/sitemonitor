@@ -34,16 +34,21 @@ body {
 
 .top {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 8px;
   padding: 28px clamp(16px, 4vw, 40px) 12px;
 }
+.top-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
-.meta { margin: 4px 0 0; color: var(--muted); }
+.meta { margin: 0; color: var(--muted); }
 
-.summary { display: flex; gap: 8px; flex-wrap: wrap; }
+.summary { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 6px 12px; border-radius: 999px;
@@ -140,8 +145,7 @@ main { padding: 0 clamp(16px, 4vw, 40px) 32px; }
 .dot.pending { background: var(--none); }
 
 /* Fejléc jobb oldala: összesítés + fülek */
-.top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-.tabs { display: flex; gap: 6px; align-items: center; }
+.tabs { display: flex; gap: 6px; align-items: center; margin-left: auto; }
 .tabs button {
   font: inherit; cursor: pointer;
   padding: 5px 12px; border-radius: 8px;
