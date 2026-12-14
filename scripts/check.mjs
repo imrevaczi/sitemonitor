@@ -12,8 +12,16 @@ import {
 
 const FETCH_TIMEOUT_MS = 15_000;
 const TLS_TIMEOUT_MS = 10_000;
-const RETRY_DELAY_MS = 5_000;
+const RETRY_DELAY_MS = 10_000;
 const USER_AGENT = 'Mozilla/5.0 (compatible; sitemonitor/2.0)';
+/**
+ * Egyszerre legfeljebb ennyi domaint ellenőrzünk. A domainek többsége egy megosztott
+ * tárhelyszerveren van, amelynek tűzfala egy IP-ről jövő kapcsolatözönt támadásnak vesz,
+ * és letiltja a GitHub-gépet (2026-12-14: 11 domain egyszerre „Időtúllépés a kapcsolódáskor”).
+ */
+const CONCURRENCY = 2;
+/** Kapcsolódási időtúllépés: a gép nem érhető el (vagy tűzfal dobja) – HTTP-n sem érdemes próbálni. */
+const CONNECT_TIMEOUT_CODES = new Set(['UND_ERR_CONNECT_TIMEOUT', 'ETIMEDOUT']);
 
 /** Egy URL lekérése átirányítás-követéssel. */
 async function probe(url) {
@@ -28,7 +36,12 @@ async function probe(url) {
     await res.body?.cancel().catch(() => {});
     return { ok: true, statusCode: res.status, finalUrl: res.url, ms };
   } catch (e) {
-    return { ok: false, error: describeError(e), ms: Math.round(performance.now() - t0) };
+    return {
+      ok: false,
+      error: describeError(e),
+      connectTimeout: CONNECT_TIMEOUT_CODES.has(e.cause?.code || e.code),
+      ms: Math.round(performance.now() - t0),
+    };
   }
 }
 
@@ -61,16 +74,23 @@ function getCert(domain) {
   });
 }
 
-/** Egy domain teljes kiértékelése: előbb HTTPS, ha az nem megy, HTTP. */
+/**
+ * Egy domain teljes kiértékelése: előbb HTTPS, ha az nem megy, HTTP.
+ * A kapcsolatok egymás után nyílnak (nem párhuzamosan), és kapcsolódási időtúllépésnél
+ * se HTTP-próba, se tanúsítvány-lekérés nincs – ilyenkor a gép amúgy sem válaszol.
+ */
 async function evaluate(domain) {
-  const [https, cert] = await Promise.all([probe(`https://${domain}/`), getCert(domain)]);
+  const https = await probe(`https://${domain}/`);
   let r = https;
   let httpsError = null;
   if (!https.ok) {
     httpsError = https.error;
-    const http = await probe(`http://${domain}/`);
-    r = http.ok ? http : { ...http, error: `HTTPS: ${https.error}; HTTP: ${http.error}` };
+    if (!https.connectTimeout) {
+      const http = await probe(`http://${domain}/`);
+      r = http.ok ? http : { ...http, error: `HTTPS: ${https.error}; HTTP: ${http.error}` };
+    }
   }
+  const cert = https.connectTimeout ? { error: 'Nem elérhető' } : await getCert(domain);
 
   const secure = Boolean(r.ok && r.finalUrl?.startsWith('https:'));
   const problems = [];
@@ -110,6 +130,20 @@ async function evaluateWithRetry(domain) {
   return evaluate(domain);
 }
 
+/** Az elemek feldolgozása legfeljebb `limit` párhuzamos feladattal, az eredeti sorrendben. */
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 const STATUS_CODE = { ok: 0, warn: 1, down: 2 };
 const key = (userId, domain) => `${userId}|${domain}`;
 
@@ -122,7 +156,7 @@ await runMain('Állapotellenőrzés', async () => {
 
   // Minden domaint egyszer ellenőrzünk, akkor is, ha több felhasználó listáján szerepel.
   const unique = [...new Set(domains.map((d) => d.domain))];
-  const results = new Map(await Promise.all(unique.map(async (d) => [d, await evaluateWithRetry(d)])));
+  const results = new Map(await mapLimit(unique, CONCURRENCY, async (d) => [d, await evaluateWithRetry(d)]));
 
   // Upsert: a shot_* és *_alert_at mezőket nem küldjük, így azok megmaradnak.
   const rows = domains.map(({ user_id, domain }) => {
