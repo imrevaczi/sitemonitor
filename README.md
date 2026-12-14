@@ -53,7 +53,7 @@ npm run check               # állapot → Supabase status tábla
 npm run shots               # képek → Supabase shots bucket
 npm run notify              # Gmail-értesítés (GMAIL_* nélkül kihagyja)
 ```
-Részletes hibaüzenethez: `DEBUG=1`. A felület: `http://localhost/_Sajat/sitemonitor/public/`
+Részletes hibaüzenethez: `DEBUG=1`. 
 
 ## Felépítés
 - `scripts/check.mjs` – állapotellenőrzés, a status tábla upsertje, a levett domainek takarítása
