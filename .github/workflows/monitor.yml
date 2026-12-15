@@ -5,8 +5,9 @@ name: Domainfigyelő
 
 on:
   schedule:
-    # Óránként, a 17. percben (az egész órás futásokat a GitHub gyakran késlelteti)
-    - cron: '17 * * * *'
+    # Óránként, a 23. percben (az egész órás futásokat a GitHub gyakran késlelteti).
+    # 2026-12-15: a '17 * * * *' egyszer sem indult el; a cron módosítása újraregisztrálja.
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       force_shots:
@@ -97,7 +98,7 @@ jobs:
       cancel-in-progress: true
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -107,6 +108,18 @@ jobs:
         with:
           path: public
 
+      # A deploy időnként nem találja a frissen feltöltött csomagot („No artifacts named
+      # github-pages”). Ilyenkor 20 s várakozás után még egyszer megpróbáljuk.
       - name: Pages deploy
         id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Várakozás az újrapróbálás előtt
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+
+      - name: Pages deploy (újrapróbálás)
+        id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
