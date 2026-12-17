@@ -2,7 +2,7 @@
 // domainek állapota és a lista szerkesztése. Minden adatot az RLS véd: a böngésző csak a
 // bejelentkezett felhasználó sorait kapja meg.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.3';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.4';
 
 const REFRESH_MS = 5 * 60 * 1000;
 const SIGNED_URL_TTL_S = 3600;
@@ -337,7 +337,14 @@ async function requestRefresh(domain) {
     render();
     return;
   }
-  pendingRefresh.set(domain, { since: Date.parse(data?.requested_at) || Date.now() });
+  if (!data?.ok || !data.requested_at) {
+    // Pl. a telepített függvény nem ez a kód (a Supabase mintája más választ ad)
+    pendingRefresh.delete(domain);
+    setRefreshNote(domain, 'Váratlan válasz a refresh-domain függvénytől – ellenőrizd a telepített kódot.');
+    render();
+    return;
+  }
+  pendingRefresh.set(domain, { since: Date.parse(data.requested_at) });
   schedulePoll();
 }
 
