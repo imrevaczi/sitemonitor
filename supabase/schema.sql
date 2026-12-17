@@ -44,6 +44,10 @@ create table if not exists public.status (
   primary key (user_id, domain)
 );
 
+-- 2026-12-17: a kártyánkénti ↻ frissítés kérésének ideje (a refresh-domain Edge Function
+-- írja a secret key-jel; ebből számolja a 2 perces várakozást). A felhasználó csak olvassa.
+alter table public.domains add column if not exists refresh_requested_at timestamptz;
+
 -- ---------------------------------------------------------------------------
 -- Jogosultságok: a bejelentkezett felhasználó csak a saját sorait látja
 -- ---------------------------------------------------------------------------

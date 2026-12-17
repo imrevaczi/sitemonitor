@@ -2,11 +2,12 @@
 // A domainlistát a Supabase domains táblájából olvassa, az eredményt a status táblába írja
 // (felhasználónként), az előzményt és a hibaszámlálót a meglévő sorból továbbvíve.
 //
-// Környezeti változók: SUPABASE_URL, SUPABASE_SECRET_KEY, FORCE_SHOTS ("1" = minden kép újra)
+// Környezeti változók: SUPABASE_URL, SUPABASE_SECRET_KEY, FORCE_SHOTS ("1" = minden kép újra),
+// ONLY_DOMAIN_ID (a domains tábla id-je: csak azt az egy domaint ellenőrzi, új képpel)
 import tls from 'node:tls';
 import {
   HISTORY_LIMIT, CERT_WARN_DAYS, SHOTS_BUCKET,
-  adminClient, must, runMain, describeError, needsShot, shotPath,
+  adminClient, must, runMain, describeError, needsShot, shotPath, onlyDomainId,
   setActionOutput, appendStepSummary, sleep,
 } from './lib.mjs';
 
@@ -149,7 +150,15 @@ const key = (userId, domain) => `${userId}|${domain}`;
 
 await runMain('Állapotellenőrzés', async () => {
   const db = adminClient();
-  const domains = must(await db.from('domains').select('user_id, domain'), 'domains olvasása');
+  const onlyId = onlyDomainId();
+  let domainsQuery = db.from('domains').select('id, user_id, domain');
+  if (onlyId) domainsQuery = domainsQuery.eq('id', onlyId);
+  const domains = must(await domainsQuery, 'domains olvasása');
+  if (onlyId && !domains.length) {
+    console.log(`Egy domain ellenőrzése (#${onlyId}): a domain már nincs a listán.`);
+    await setActionOutput('need_shots', 'false');
+    return;
+  }
   const prevRows = must(await db.from('status').select('*'), 'status olvasása');
   const prevMap = new Map(prevRows.map((r) => [key(r.user_id, r.domain), r]));
   const now = new Date().toISOString();
@@ -177,9 +186,10 @@ await runMain('Állapotellenőrzés', async () => {
     must(await db.from('status').upsert(rows, { onConflict: 'user_id,domain' }), 'status írása');
   }
 
-  // A listáról levett domainek eredményének és képének törlése
+  // A listáról levett domainek eredményének és képének törlése (csak teljes futásnál,
+  // egy domain ellenőrzésekor a többi sor nem „árva”)
   const current = new Set(domains.map((d) => key(d.user_id, d.domain)));
-  const orphans = prevRows.filter((r) => !current.has(key(r.user_id, r.domain)));
+  const orphans = onlyId ? [] : prevRows.filter((r) => !current.has(key(r.user_id, r.domain)));
   for (const o of orphans) {
     must(await db.from('status').delete().match({ user_id: o.user_id, domain: o.domain }), 'status törlése');
   }
@@ -188,17 +198,20 @@ await runMain('Állapotellenőrzés', async () => {
     must(await db.storage.from(SHOTS_BUCKET).remove(orphanShots), 'képek törlése');
   }
 
-  // Kell-e képernyőkép-futás?
+  // Kell-e képernyőkép-futás? (egy domain kérésekor mindig új kép készül, ha elérhető)
   const prevShot = (r) => prevMap.get(key(r.user_id, r.domain))?.shot_at ?? null;
-  const force = process.env.FORCE_SHOTS === '1';
+  const force = process.env.FORCE_SHOTS === '1' || Boolean(onlyId);
   const needShots = rows.some((r) => needsShot({ status: r.status, shot_at: prevShot(r) }, force));
   await setActionOutput('need_shots', String(needShots));
 
   // Csak darabszámok – a napló nyilvános!
   const count = { ok: 0, warn: 0, down: 0 };
   for (const r of results.values()) count[r.status]++;
-  const line = `${results.size} domain: ${count.ok} rendben, ${count.warn} figyelmeztetés, ${count.down} hiba` +
-    (orphans.length ? `; ${orphans.length} eltávolított sor törölve` : '');
+  const LABEL = { ok: 'rendben', warn: 'figyelmeztetés', down: 'hiba' };
+  const line = onlyId
+    ? `Egy domain ellenőrzése (#${onlyId}): ${LABEL[[...results.values()][0].status]}`
+    : `${results.size} domain: ${count.ok} rendben, ${count.warn} figyelmeztetés, ${count.down} hiba` +
+      (orphans.length ? `; ${orphans.length} eltávolított sor törölve` : '');
   console.log(line);
   console.log(`Új képernyőkép kell: ${needShots ? 'igen' : 'nem'}`);
   await appendStepSummary(`## Állapotellenőrzés – ${now}\n\n${line}\n`);

@@ -2,7 +2,7 @@
 // domainek állapota és a lista szerkesztése. Minden adatot az RLS véd: a böngésző csak a
 // bejelentkezett felhasználó sorait kapja meg.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.2';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js?v=2.0.3';
 
 const REFRESH_MS = 5 * 60 * 1000;
 const SIGNED_URL_TTL_S = 3600;
@@ -17,6 +17,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 let session = null;
 let rows = [];          // összefésült állapot: domainenként egy elem
 let domainList = [];    // a domains tábla tartalma
+let domainIds = new Map();           // domain → domains.id (a ↻ gomb ezt küldi)
+const pendingRefresh = new Map();    // domain → { since } – folyamatban lévő ↻ frissítés
+const refreshNotes = new Map();      // domain → üzenet a kártya aljára (hiba, várakozás)
+let pollTimer = null;
 let filter = 'all';
 let refreshTimer = null;
 const signedCache = new Map(); // shot_path → { url, shotAt, exp }
@@ -96,8 +100,12 @@ supabase.auth.onAuthStateChange((_event, s) => {
   $('#app-view').hidden = !s;
   if (!s) {
     clearInterval(refreshTimer);
+    clearTimeout(pollTimer);
+    pendingRefresh.clear();
+    refreshNotes.clear();
     rows = [];
     domainList = [];
+    domainIds = new Map();
     signedCache.clear();
     $('#grid').replaceChildren();
     return;
@@ -141,7 +149,7 @@ async function signedUrls(paths) {
 async function load() {
   if (!session) return;
   const [dom, st] = await Promise.all([
-    supabase.from('domains').select('domain').order('domain'),
+    supabase.from('domains').select('id, domain').order('domain'),
     supabase.from('status').select('*'),
   ]);
   if (dom.error || st.error) {
@@ -150,10 +158,12 @@ async function load() {
   }
   showError('');
   domainList = dom.data.map((d) => d.domain);
+  domainIds = new Map(dom.data.map((d) => [d.domain, d.id]));
   const statusMap = new Map(st.data.map((r) => [r.domain, r]));
 
   // A listán szereplő domainek; ami még nem futott le, „Ellenőrzésre vár”
   rows = domainList.map((domain) => statusMap.get(domain) || { domain, status: 'pending', history: [], problems: [] });
+  updatePendingRefreshes();
 
   await signedUrls(rows.filter((r) => r.shot_path && r.shot_at)
     .map((r) => ({ path: r.shot_path, shotAt: r.shot_at })));
@@ -264,9 +274,22 @@ function renderCard(d) {
     tl.append(seg);
   }
 
+  // ↻ gomb: azonnali, teljes ellenőrzés csak erre a domainre
+  const refreshBtn = node.querySelector('.refresh');
+  const busy = pendingRefresh.has(d.domain);
+  refreshBtn.classList.toggle('busy', busy);
+  refreshBtn.disabled = busy || !domainIds.has(d.domain);
+  refreshBtn.addEventListener('click', () => requestRefresh(d.domain));
+
   // Lábléc
   const foot = node.querySelector('.foot');
-  if (d.status === 'pending') {
+  const note = refreshNotes.get(d.domain);
+  if (busy) {
+    foot.textContent = 'Ellenőrzés folyamatban… (kb. 1–2 perc)';
+  } else if (note) {
+    foot.textContent = note;
+    foot.classList.add('note');
+  } else if (d.status === 'pending') {
     foot.textContent = 'A következő óránkénti futáskor kerül ellenőrzésre.';
   } else {
     const parts = [`${LABEL[d.status]} ${ago(d.last_change)} óta`];
@@ -276,6 +299,68 @@ function renderCard(d) {
     foot.title = `Állapotváltozás: ${fmtDate(d.last_change)} · Kép: ${fmtDate(d.shot_at)}`;
   }
   return node;
+}
+
+// ---------------------------------------------------------------------------
+// ↻ Egy domain azonnali ellenőrzése
+// A refresh-domain Edge Function elindítja a GitHub-futást erre az egy domainre; utána
+// 15 másodpercenként újratöltjük az adatokat, amíg meg nem jön az új eredmény és kép.
+// ---------------------------------------------------------------------------
+const POLL_MS = 15_000;
+const SHOT_WAIT_MS = 4 * 60_000;     // ennyi ideig várunk az új képre az eredmény után
+const REFRESH_TIMEOUT_MS = 8 * 60_000;
+const NOTE_MS = 60_000;              // ennyi ideig látszik a kártyán egy hibaüzenet
+
+function setRefreshNote(domain, msg) {
+  refreshNotes.set(domain, msg);
+  setTimeout(() => {
+    if (refreshNotes.get(domain) === msg) { refreshNotes.delete(domain); render(); }
+  }, NOTE_MS);
+}
+
+async function requestRefresh(domain) {
+  const id = domainIds.get(domain);
+  if (!id || pendingRefresh.has(domain)) return;
+  pendingRefresh.set(domain, { since: Date.now() });
+  refreshNotes.delete(domain);
+  render();
+
+  const { data, error } = await supabase.functions.invoke('refresh-domain', { body: { domain_id: id } });
+  if (error) {
+    pendingRefresh.delete(domain);
+    let msg = 'A frissítés nem indult el.';
+    try {
+      const body = await error.context?.json();
+      if (body?.error) msg = body.error + (body.retry_after ? ` Próbáld újra ${body.retry_after} mp múlva.` : '');
+    } catch { /* nem JSON válasz */ }
+    setRefreshNote(domain, msg);
+    render();
+    return;
+  }
+  pendingRefresh.set(domain, { since: Date.parse(data?.requested_at) || Date.now() });
+  schedulePoll();
+}
+
+/** Lezárja azokat a frissítéseket, amelyekhez már megjött az új eredmény (és kép). */
+function updatePendingRefreshes() {
+  for (const [domain, { since }] of pendingRefresh) {
+    const r = rows.find((x) => x.domain === domain);
+    const checked = r?.checked_at && Date.parse(r.checked_at) > since;
+    const shotDone = r && (r.status === 'down' || (r.shot_at && Date.parse(r.shot_at) > since)
+      || Date.now() - since > SHOT_WAIT_MS);
+    if (checked && shotDone) {
+      pendingRefresh.delete(domain);
+    } else if (Date.now() - since > REFRESH_TIMEOUT_MS) {
+      pendingRefresh.delete(domain);
+      setRefreshNote(domain, 'A frissítés nem fejeződött be 8 percen belül – nézd meg a GitHub Actions oldalt.');
+    }
+  }
+  schedulePoll();
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = pendingRefresh.size ? setTimeout(load, POLL_MS) : null;
 }
 
 function render() {

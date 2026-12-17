@@ -72,6 +72,17 @@ export function describeError(err) {
   return (err.cause?.message || err.message || String(err)).split('\n')[0];
 }
 
+/**
+ * Egyetlen domain ellenőrzése kérve? (ONLY_DOMAIN_ID = a domains tábla id-je; a felület
+ * ↻ gombja küldi.) Üresen null → minden domain.
+ */
+export function onlyDomainId() {
+  const v = (process.env.ONLY_DOMAIN_ID || '').trim();
+  if (!v) return null;
+  if (!/^\d{1,15}$/.test(v)) throw new PublicError('Érvénytelen domain_id.');
+  return Number(v);
+}
+
 /** Kell-e új képernyőkép a sorhoz? */
 export function needsShot(row, force = false) {
   if (row.status === 'down') return false;

@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%2322a06b'/></svg>">
-  <link rel="stylesheet" href="style.css?v=2.0.2">
+  <link rel="stylesheet" href="style.css?v=2.0.3">
 </head>
 <body>
   <!-- Belépés -->
@@ -107,11 +107,14 @@
           <div><dt title="Rendelkezésre állás az elmúlt 7 napban">Uptime</dt><dd class="f-uptime"></dd></div>
         </dl>
         <div class="timeline" aria-label="Az elmúlt 7 nap mérései"></div>
-        <p class="foot"></p>
+        <div class="foot-row">
+          <p class="foot"></p>
+          <button type="button" class="refresh" title="Ellenőrzés most" aria-label="Ellenőrzés most">↻</button>
+        </div>
       </div>
     </article>
   </template>
 
-  <script type="module" src="app.js?v=2.0.2"></script>
+  <script type="module" src="app.js?v=2.0.3"></script>
 </body>
 </html>

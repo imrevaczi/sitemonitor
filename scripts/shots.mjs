@@ -4,7 +4,7 @@
 // A check.mjs után fut. A naplóba csak darabszám kerül.
 import { chromium } from 'playwright';
 import {
-  SHOTS_BUCKET, adminClient, must, runMain, describeError, needsShot, shotPath,
+  SHOTS_BUCKET, adminClient, must, runMain, describeError, needsShot, shotPath, onlyDomainId,
 } from './lib.mjs';
 
 const NAV_TIMEOUT_MS = 30_000;
@@ -28,9 +28,15 @@ async function capture(context, url) {
 
 await runMain('Képernyőképek', async () => {
   const db = adminClient();
-  const force = process.env.FORCE_SHOTS === '1';
-  const rows = must(await db.from('status').select('user_id, domain, status, final_url, shot_at'), 'status olvasása')
-    .filter((r) => needsShot(r, force));
+  const onlyId = onlyDomainId();
+  let rows = must(await db.from('status').select('user_id, domain, status, final_url, shot_at'), 'status olvasása');
+  if (onlyId) {
+    // Egy domain kérésekor csak arról, de arról mindenképp új kép készül
+    const target = must(await db.from('domains').select('user_id, domain').eq('id', onlyId), 'domains olvasása')[0];
+    rows = target ? rows.filter((r) => r.user_id === target.user_id && r.domain === target.domain) : [];
+  }
+  const force = process.env.FORCE_SHOTS === '1' || Boolean(onlyId);
+  rows = rows.filter((r) => needsShot(r, force));
 
   if (!rows.length) {
     console.log('Nincs frissítendő képernyőkép.');
